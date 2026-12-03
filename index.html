@@ -93,6 +93,9 @@
   .tab-arrow { display:none; margin-left:4px; font-size:11px; padding:0 3px; color:inherit; opacity:.85; }
   .ward-tabs.editing .tab-arrow { display:inline; }
   .ward-tabs.editing .tab { outline:1.5px dashed var(--accent); outline-offset:-2px; }
+  .room-band { flex:0 0 22px; display:flex; align-items:center; justify-content:center; background:var(--accent); color:#fff; font-size:11px; font-weight:700; writing-mode:vertical-rl; text-orientation:upright; letter-spacing:1px; }
+  .room-wrap { display:flex; }
+  .room-body { flex:1; min-width:0; }
   .chk-row { display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:6px; padding:0 14px 8px; }
   .chk-info { flex:0 0 100%; font-size:12px; min-width:0; }
   .chk-info:empty { display:none; }
@@ -263,7 +266,7 @@
 <div id="appContent" style="display:none">
 <div class="app-bar">
   <div class="app-bar-inner">
-    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.19)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
+    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.20)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
     <div style="display:flex;align-items:center;gap:8px">
       <div class="history-btns">
         <button class="btn-history" id="btn-undo" onclick="undo()" title="되돌리기" disabled>↩</button>
@@ -1078,18 +1081,18 @@ function render() {
     const patients = rooms.map(room=>list.find(p=>p.room===room)).filter(Boolean);
     patients.forEach(p=>groupedRooms.add(p.id));
     if (!patients.length) return '';
-    return `<div style="border:1.5px solid var(--border2);border-radius:var(--radius-lg);margin-bottom:12px;overflow:hidden">${patients.map(p=>{
+    return `<div class="room-wrap" style="border:1.5px solid var(--border2);border-radius:var(--radius-lg);margin-bottom:12px;overflow:hidden"><div class="room-band">${(+rooms[0].slice(2,4))}호실</div><div class="room-body">${patients.map(p=>{
       const isWaitP=!p.name||p.type==='대기'||p.type==='';
       const progRed=!isWaitP&&p.ward==='85w'&&getEffectiveProgress(p)!=='o'&&(()=>{if(!p.admDate)return false;const d=new Date(p.admDate);d.setDate(d.getDate()+progOffset(p));const now=new Date();d.setHours(0,0,0,0);now.setHours(0,0,0,0);return now>=d;})();
       return progRed?`<div style="outline:2px solid #dc2626;outline-offset:-2px;position:relative">${renderCard(p)}</div>`:renderCard(p);
-    }).join('')}</div>`;
+    }).join('')}</div></div>`;
   }).join('');
 
   const ungrouped = list.filter(p=>!groupedRooms.has(p.id));
   const ungroupedHtml = ungrouped.map(p=>{
     const isWaitP=!p.name||p.type==='대기'||p.type==='';
     const progRed=!isWaitP&&p.ward==='85w'&&getEffectiveProgress(p)!=='o'&&(()=>{if(!p.admDate)return false;const d=new Date(p.admDate);d.setDate(d.getDate()+progOffset(p));const now=new Date();d.setHours(0,0,0,0);now.setHours(0,0,0,0);return now>=d;})();
-    return `<div style="border:1.5px solid ${progRed?'#dc2626':'var(--border2)'};border-radius:var(--radius-lg);margin-bottom:12px;overflow:hidden">${renderCard(p)}</div>`;
+    return `<div class="room-wrap" style="border:1.5px solid ${progRed?'#dc2626':'var(--border2)'};border-radius:var(--radius-lg);margin-bottom:12px;overflow:hidden"><div class="room-band">${(+p.room.slice(2,4))}호실</div><div class="room-body">${renderCard(p)}</div></div>`;
   }).join('');
 
   el.innerHTML=(groupedHtml+ungroupedHtml)||'<div class="empty-state"><div class="empty-icon">🛏️</div><div class="empty-text">등록된 환자가 없습니다</div></div>';
