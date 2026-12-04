@@ -266,7 +266,7 @@
 <div id="appContent" style="display:none">
 <div class="app-bar">
   <div class="app-bar-inner">
-    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.21)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
+    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.22)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
     <div style="display:flex;align-items:center;gap:8px">
       <div class="history-btns">
         <button class="btn-history" id="btn-undo" onclick="undo()" title="되돌리기" disabled>↩</button>
@@ -692,7 +692,7 @@ function renderCard(p) {
   return `
   <div class="patient-card${isWait?' is-waiting':''}" id="card-${p.id}" style="border-radius:0;border:none;border-bottom:0.5px solid ${hasDeath?'#2e2e42':'var(--border)'};margin-bottom:0${hasDeath?';background:#1a1a2e;color:#e8e8f0':isToday?';background:#fffde7':''}">
     <div class="card-header" onclick="${editMode?`toggleSelectCard(event,${p.id})`:`toggleCard(${p.id})`}">
-      <span class="card-room">${p.room.length>=6?p.room.slice(3):p.room}</span>
+      <span class="card-room">${p.room.length>=6?(+p.room.slice(2,4))+':'+(+p.room.slice(4,6)):p.room}</span>
       <span class="card-name">${p.name||'<span style="color:var(--text3);font-size:13px">대기</span>'}</span>
       ${!isWait?`
         <span class="mini-tag ${p.discharge?'mini-green':'mini-red'}" ${canEditPatient(p)?`onclick="quickToggle(event,${p.id},'discharge')"`:''} style="${canEditPatient(p)?'':'cursor:default;opacity:.7'}">퇴원</span>
