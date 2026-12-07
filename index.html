@@ -267,7 +267,7 @@
 <div id="appContent" style="display:none">
 <div class="app-bar">
   <div class="app-bar-inner">
-    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.24)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
+    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.25)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
     <div style="display:flex;align-items:center;gap:8px">
       <div class="history-btns">
         <button class="btn-history" id="btn-undo" onclick="undo()" title="되돌리기" disabled>↩</button>
@@ -422,6 +422,9 @@ const plainReferralsRef = ref(db, 'referrals');
 const dbRef = ref(db, 'patients_enc');
 const referralRef = ref(db, 'referrals_enc');
 const metaRef = ref(db, 'crypto_meta');
+// 문자 수신함: 단축어가 로그인 없이 문자 원문을 넣는 곳 (쓰기 전용, 읽기는 본인만)
+const INBOX_TOKEN = 'xsTh6ehHV1vBaScmVXYu8aJz';
+const inboxRef = ref(db, 'smsInbox/' + INBOX_TOKEN);
 
 // ── 암호화 (AES-GCM 256, PBKDF2-SHA256) ──
 const KEY_STORE = 'wardKey_v1';
@@ -574,6 +577,7 @@ async function initCrypto() {
 }
 
 let syncStarted = false, patientsLocked = false, referralsLocked = false;
+let patientsLoaded = false, referralsLoaded = false, inboxSnap = null, inboxBusy = false;
 function startSync() {
   if (syncStarted) return; syncStarted = true;
   showApp();
@@ -588,7 +592,9 @@ function startSync() {
       all = JSON.parse(JSON.stringify(SAMPLE));
       persist(); render();
     } else { setSyncDot('connected'); render(); }
+    patientsLoaded = true;
     processAdmitSms();
+    processInbox();
   }, () => { setSyncDot(''); toast('Firebase 연결 실패'); });
 
   onValue(referralRef, async (snapshot) => {
@@ -598,8 +604,12 @@ function startSync() {
     referrals = data && Array.isArray(data) ? data : [];
     if (currentWard === '타과의뢰') renderReferrals();
     updateReferralBadge();
+    referralsLoaded = true;
     processSmsReferral();
+    processInbox();
   });
+
+  onValue(inboxRef, (s) => { inboxSnap = s.val(); processInbox(); });
 
   get(plainPatientsRef).then(s => { if (s.exists()) document.getElementById('plainBanner').style.display = 'block'; }).catch(()=>{});
 }
@@ -860,6 +870,21 @@ function parseAdmitSms(txt) {
   const room = r[1] + r[2].padStart(2,'0');
   return { ward: r[1].slice(0,2)+'w', room, name };
 }
+// 입원 등록 (화면 전환·저장은 호출한 쪽에서) → {ok, msg, ward}
+function applyAdmit(raw, when = new Date()) {
+  const a = parseAdmitSms(raw);
+  if (!a) return { ok:false, msg:'입원 문자 형식을 인식하지 못했습니다: '+String(raw).slice(0,90) };
+  if (!['85w','75w','62w','52w'].includes(a.ward)) return { ok:false, msg:`${a.ward} 병동은 관리 대상이 아닙니다` };
+  const occupied = p => p.name && p.type !== '대기' && p.type !== '';
+  if (all.some(p => p.ward === a.ward && p.room === a.room && p.name === a.name)) return { ok:false, ward:a.ward, msg:`${a.name} — 이미 등록된 환자입니다` };
+  const idx = all.findIndex(p => p.ward === a.ward && p.room === a.room);
+  if (idx >= 0 && occupied(all[idx])) return { ok:false, ward:a.ward, msg:`${a.room}에 ${all[idx].name} 환자가 있어 등록하지 않았습니다` };
+  const blank = {type:'대기',name:'',days:'',disease:'',note:'',admDate:'',doctor:'',discharge:'',deathNote:'',careConsult:'',progressNote:'n',readmit:'',hospice:'',lab:'',cxr:'',axr:'',ekg:'',cdiff:'',prevPlace:'',diet:''};
+  const data = {...blank, type:'성인남', name: a.name, admDate: ymd(when), doctor: '김성민'};
+  if (idx >= 0) all[idx] = {...all[idx], ...data};
+  else { all.push({id: nid++, ward: a.ward, room: a.room, ...data}); all.sort((x,y)=>String(x.room).localeCompare(String(y.room))); }
+  return { ok:true, ward:a.ward, msg:`${a.name} (${a.ward} ${a.room}) 입원 등록됨` };
+}
 let admHandled = false;
 function processAdmitSms() {
   if (admHandled) return;
@@ -868,24 +893,11 @@ function processAdmitSms() {
   if (!all.length) return;
   admHandled = true;
   history.replaceState(null, '', location.pathname);
-  const a = parseAdmitSms(raw);
-  if (!a) { toast('입원 문자 형식을 인식하지 못했습니다: '+String(raw).slice(0,90)); return; }
-  if (!['85w','75w','62w','52w'].includes(a.ward)) { toast(`${a.ward} 병동은 관리 대상이 아닙니다`); return; }
-  const tab = document.querySelector(`.tab[onclick*="'${a.ward}'"]`);
-  if (tab) selectWard(a.ward, tab);
-  const occupied = p => p.name && p.type !== '대기' && p.type !== '';
-  if (all.some(p => p.ward === a.ward && p.room === a.room && p.name === a.name)) { toast(`${a.name} — 이미 등록된 환자입니다`); return; }
-  const idx = all.findIndex(p => p.ward === a.ward && p.room === a.room);
-  if (idx >= 0 && occupied(all[idx])) { toast(`${a.room}에 ${all[idx].name} 환자가 있어 등록하지 않았습니다`); return; }
-  const type = '성인남';
-  const blank = {type:'대기',name:'',days:'',disease:'',note:'',admDate:'',doctor:'',discharge:'',deathNote:'',careConsult:'',progressNote:'n',readmit:'',hospice:'',lab:'',cxr:'',axr:'',ekg:'',cdiff:'',prevPlace:'',diet:''};
-  const data = {...blank, type, name: a.name, admDate: ymd(new Date()), doctor: '김성민'};
   pushHistory();
-  let id;
-  if (idx >= 0) { id = all[idx].id; all[idx] = {...all[idx], ...data}; }
-  else { id = nid++; all.push({id, ward: a.ward, room: a.room, ...data}); all.sort((x,y)=>x.room.localeCompare(y.room)); }
-  persist(); render();
-  toast(`${a.name} (${a.ward} ${a.room}) 입원 등록됨`);
+  const r = applyAdmit(raw);
+  if (r.ward) { const tab = document.querySelector(`.tab[onclick*="'${r.ward}'"]`); if (tab) selectWard(r.ward, tab); }
+  if (r.ok) { persist(); render(); }
+  toast(r.msg);
 }
 
 // ── 문자 자동 등록 (?ref=문자내용) ──────────────────
@@ -907,7 +919,7 @@ function fmtDue(d) {
   const wk='일월화수목금토'[d.getDay()];
   return `${d.getMonth()+1}/${d.getDate()}(${wk}) ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
 }
-function parseReferralSms(txt) {
+function parseReferralSms(txt, now = new Date()) {
   const nm = txt.match(/환자명\s*:\s*([^\s(]+)\s*\(\s*(\d+)\s*\)/);
   const loc = txt.match(/위치\s*:\s*(\d+)\s*:\s*(\d+)/);
   if (!nm || !loc) return null;
@@ -915,7 +927,6 @@ function parseReferralSms(txt) {
   const urg = txt.match(/응급여부\s*:\s*(\S+)/);
   const room = loc[1], bedNo = loc[2];
   const urgency = urg ? urg[1] : '정규';
-  const now = new Date();
   const due = urgency.includes('응급') ? null : calcDue(now, 48);
   const dept = from ? from[1].trim() : '', doc = from ? from[2].trim() : '';
   const noteParts = [];
@@ -923,7 +934,7 @@ function parseReferralSms(txt) {
   noteParts.push(urgency);
   noteParts.push(due ? `회신기한 ${fmtDue(due)}` : '⚠️ 응급 회신');
   return {
-    id: Date.now(),
+    id: Date.now() + Math.floor(Math.random()*1000),
     ward: room.slice(0,2)+'w',
     bed: `${room}-${bedNo}`,
     name: nm[1], regNo: nm[2],
@@ -934,6 +945,14 @@ function parseReferralSms(txt) {
     replied: false
   };
 }
+function applyReferral(raw, when = new Date()) {
+  const r = parseReferralSms(String(raw), when);
+  if (!r) return { ok:false, msg:'타과의뢰 문자 형식을 인식하지 못했습니다' };
+  const week = 7*24*3600*1000;
+  if (referrals.find(x => x.regNo === r.regNo && !x.replied && Math.abs(r.received - (x.received||x.id)) < week)) return { ok:false, msg:`${r.name} — 이미 등록된 의뢰입니다` };
+  referrals.push(r);
+  return { ok:true, msg:`${r.name} (${r.ward} ${r.bed}) 타과의뢰 등록됨` };
+}
 let smsHandled = false;
 function processSmsReferral() {
   if (smsHandled) return;
@@ -941,16 +960,48 @@ function processSmsReferral() {
   if (!raw) { smsHandled = true; return; }
   smsHandled = true;
   history.replaceState(null, '', location.pathname);
-  const r = parseReferralSms(raw);
   const tab = [...document.querySelectorAll('.tab')].find(t => t.textContent.includes('타과의뢰'));
   if (tab) selectWard('타과의뢰', tab);
-  if (!r) { toast('문자 형식을 인식하지 못했습니다'); return; }
-  const week = 7*24*3600*1000;
-  const dup = referrals.find(x => x.regNo === r.regNo && !x.replied && (r.received - (x.received||x.id)) < week);
-  if (dup) { toast(`${r.name} — 이미 등록된 의뢰입니다`); return; }
-  referrals.push(r);
-  persistReferrals();
-  toast(`${r.name} (${r.ward} ${r.bed}) 자동 등록됨`);
+  const r = applyReferral(raw);
+  if (r.ok) persistReferrals();
+  toast(r.msg);
+}
+
+// ── 문자 수신함 처리 (단축어 → smsInbox → 앱이 열릴 때/열려 있을 때 등록 후 삭제) ──
+const PUSH_CHARS = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+function pushKeyTime(k) {
+  let t = 0;
+  for (let i = 0; i < 8; i++) { const v = PUSH_CHARS.indexOf(k[i]); if (v < 0) return Date.now(); t = t*64 + v; }
+  return t;
+}
+async function processInbox() {
+  if (!patientsLoaded || !referralsLoaded || patientsLocked || referralsLocked || inboxBusy || !inboxSnap) return;
+  inboxBusy = true;
+  try {
+    const items = Object.entries(inboxSnap).sort((a,b) => a[0].localeCompare(b[0]));
+    inboxSnap = null;
+    let admChanged = false, refChanged = false, admN = 0, refN = 0;
+    const msgs = [];
+    pushHistory();
+    for (const [key, item] of items) {
+      const text = String((item && (item.m ?? item.text)) || '');
+      const when = new Date(pushKeyTime(key));
+      let r;
+      if (/타과의뢰|환자명\s*:/.test(text)) { r = applyReferral(text, when); if (r.ok) { refChanged = true; refN++; } }
+      else if (/입원/.test(text)) { r = applyAdmit(text, when); if (r.ok) { admChanged = true; admN++; } }
+      else r = { ok:false, msg:'인식할 수 없는 문자: ' + text.slice(0,60) };
+      if (!r.ok) msgs.push(r.msg);
+      await remove(ref(db, `smsInbox/${INBOX_TOKEN}/${key}`));
+    }
+    if (admChanged) await persist();
+    if (refChanged) await persistReferrals();
+    if (admChanged || refChanged) render();
+    if (currentWard === '타과의뢰') renderReferrals();
+    updateReferralBadge();
+    const head = [admN ? `입원 ${admN}건` : '', refN ? `타과의뢰 ${refN}건` : ''].filter(Boolean).join(', ');
+    toast([head ? head + ' 자동 등록' : '', ...msgs].filter(Boolean).join(' / '));
+  } catch(e) { toast('수신함 처리 실패: ' + e.message); }
+  finally { inboxBusy = false; if (inboxSnap) processInbox(); }
 }
 // ────────────────────────────────────────────────
 
