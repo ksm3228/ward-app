@@ -267,7 +267,7 @@
 <div id="appContent" style="display:none">
 <div class="app-bar">
   <div class="app-bar-inner">
-    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.27)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
+    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.28)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
     <div style="display:flex;align-items:center;gap:8px">
       <div class="history-btns">
         <button class="btn-history" id="btn-undo" onclick="undo()" title="되돌리기" disabled>↩</button>
@@ -1079,7 +1079,7 @@ function render() {
   document.getElementById('stat-total').textContent = total;
   const deathWritten = admitted.filter(p => p.deathNote === '임종기록');
   document.getElementById('stat-active').textContent = deathWritten.length;
-  renderDeathList(deathWritten);
+  renderDeathList(deathWritten, admitted.filter(p => calcDays(p) === 1));
   document.getElementById('stat-wait').textContent = redTotal;
   document.getElementById('stat-pending').textContent = pendingBlue;
   document.getElementById('stat-discharge-lack').textContent = dischargeLack;
@@ -1333,11 +1333,12 @@ function updateEmptySelects(){
 
 // ── Lab/CXR/AXR 요약 ─────────────────────────
 window.jumpToCard=function(id){ const el=document.getElementById('card-'+id); if(el) el.scrollIntoView({block:'center',behavior:'smooth'}); };
-function renderDeathList(list){
+function renderDeathList(list, newList){
   const box=document.getElementById('deathList'); if(!box) return;
-  if(!list.length||currentWard==='타과의뢰'||currentWard==='퇴원환자'){ box.style.display='none'; return; }
+  if((!list.length&&!newList.length)||currentWard==='타과의뢰'||currentWard==='퇴원환자'){ box.style.display='none'; return; }
   const rm=r=>r&&r.length>=6?(+r.slice(2,4))+':'+(+r.slice(4,6)):r;
-  box.innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="chk-sum-k" style="background:#1a1a2e">임종기록</span>${list.map(p=>`<span class="chk-sum-chip" style="background:#1a1a2e;color:#e8e8f0;border-color:#1a1a2e" onclick="jumpToCard(${p.id})">${rm(p.room)} ${p.name}</span>`).join('')}</div>`;
+  const row=(label,items,bg,fg)=>items.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:3px 0"><span class="chk-sum-k" style="background:${bg}">${label}</span>${items.map(p=>`<span class="chk-sum-chip" style="background:${bg};color:${fg};border-color:${bg}" onclick="jumpToCard(${p.id})">${rm(p.room)} ${p.name}</span>`).join('')}</div>`:'';
+  box.innerHTML=row('임종기록',list,'#1a1a2e','#e8e8f0')+row('신환',newList,'#1d4ed8','#fff');
   box.style.display='block';
 }
 function renderChkSummary() {
