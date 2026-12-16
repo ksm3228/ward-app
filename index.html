@@ -267,7 +267,7 @@
 <div id="appContent" style="display:none">
 <div class="app-bar">
   <div class="app-bar-inner">
-    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.28)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
+    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.29)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
     <div style="display:flex;align-items:center;gap:8px">
       <div class="history-btns">
         <button class="btn-history" id="btn-undo" onclick="undo()" title="되돌리기" disabled>↩</button>
@@ -1338,7 +1338,7 @@ function renderDeathList(list, newList){
   if((!list.length&&!newList.length)||currentWard==='타과의뢰'||currentWard==='퇴원환자'){ box.style.display='none'; return; }
   const rm=r=>r&&r.length>=6?(+r.slice(2,4))+':'+(+r.slice(4,6)):r;
   const row=(label,items,bg,fg)=>items.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:3px 0"><span class="chk-sum-k" style="background:${bg}">${label}</span>${items.map(p=>`<span class="chk-sum-chip" style="background:${bg};color:${fg};border-color:${bg}" onclick="jumpToCard(${p.id})">${rm(p.room)} ${p.name}</span>`).join('')}</div>`:'';
-  box.innerHTML=row('임종기록',list,'#1a1a2e','#e8e8f0')+row('신환',newList,'#1d4ed8','#fff');
+  box.innerHTML=row('임종기록',list,'#1a1a2e','#e8e8f0')+row('신환',newList,'#facc15','#713f12');
   box.style.display='block';
 }
 function renderChkSummary() {
