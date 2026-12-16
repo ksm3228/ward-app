@@ -267,7 +267,7 @@
 <div id="appContent" style="display:none">
 <div class="app-bar">
   <div class="app-bar-inner">
-    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.26)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
+    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.27)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
     <div style="display:flex;align-items:center;gap:8px">
       <div class="history-btns">
         <button class="btn-history" id="btn-undo" onclick="undo()" title="되돌리기" disabled>↩</button>
@@ -291,7 +291,7 @@
 <div id="stickyTop" class="sticky-top">
 <div class="stats-row" id="statsRow" style="grid-template-columns:repeat(4,1fr)">
   <div class="stat-card" id="stat-card-total" style="background:var(--accent);border-color:var(--accent)"><div class="stat-num" style="color:#fff" id="stat-total">0</div><div class="stat-lbl" style="color:rgba(255,255,255,0.8)">총 재원환자</div></div>
-  <div class="stat-card" id="stat-card-active" onclick="toggleDeathList()" style="cursor:pointer"><div class="stat-num" style="color:#1a1a2e" id="stat-active">0</div><div class="stat-lbl">임종기록 ▾</div></div>
+  <div class="stat-card" id="stat-card-active"><div class="stat-num" style="color:#1a1a2e" id="stat-active">0</div><div class="stat-lbl">임종기록</div></div>
   <div class="stat-card" id="stat-card-wait"><div class="stat-num" style="color:var(--danger)" id="stat-wait">0</div><div class="stat-lbl">돌봄·경과 미비</div></div>
   <div class="stat-card" id="stat-card-pending"><div class="stat-num" style="color:#1d4ed8" id="stat-pending">0</div><div class="stat-lbl">향후 작성 대기</div></div>
   <div class="stat-card" id="stat-card-discharge-lack" style="display:none"><div class="stat-num" style="color:var(--danger)" id="stat-discharge-lack">0</div><div class="stat-lbl">퇴원 미비</div></div>
@@ -1332,17 +1332,12 @@ function updateEmptySelects(){
 
 
 // ── Lab/CXR/AXR 요약 ─────────────────────────
-let showDeathList=false;
-window.toggleDeathList=function(){ showDeathList=!showDeathList; render(); };
 window.jumpToCard=function(id){ const el=document.getElementById('card-'+id); if(el) el.scrollIntoView({block:'center',behavior:'smooth'}); };
 function renderDeathList(list){
   const box=document.getElementById('deathList'); if(!box) return;
-  const lbl=document.querySelector('#stat-card-active .stat-lbl'); if(lbl) lbl.textContent=showDeathList?'임종기록 ▴':'임종기록 ▾';
-  if(!showDeathList||currentWard==='타과의뢰'||currentWard==='퇴원환자'){ box.style.display='none'; return; }
+  if(!list.length||currentWard==='타과의뢰'||currentWard==='퇴원환자'){ box.style.display='none'; return; }
   const rm=r=>r&&r.length>=6?(+r.slice(2,4))+':'+(+r.slice(4,6)):r;
-  box.innerHTML=list.length
-    ? `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="chk-sum-k" style="background:#1a1a2e">임종기록</span>${list.map(p=>`<span class="chk-sum-chip" style="background:#1a1a2e;color:#e8e8f0;border-color:#1a1a2e" onclick="jumpToCard(${p.id})">${rm(p.room)} ${p.name}</span>`).join('')}</div>`
-    : '<div style="font-size:12px;color:var(--text2)">임종기록 작성 환자가 없습니다</div>';
+  box.innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="chk-sum-k" style="background:#1a1a2e">임종기록</span>${list.map(p=>`<span class="chk-sum-chip" style="background:#1a1a2e;color:#e8e8f0;border-color:#1a1a2e" onclick="jumpToCard(${p.id})">${rm(p.room)} ${p.name}</span>`).join('')}</div>`;
   box.style.display='block';
 }
 function renderChkSummary() {
