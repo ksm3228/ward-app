@@ -267,7 +267,7 @@
 <div id="appContent" style="display:none">
 <div class="app-bar">
   <div class="app-bar-inner">
-    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.29)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
+    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.30)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
     <div style="display:flex;align-items:center;gap:8px">
       <div class="history-btns">
         <button class="btn-history" id="btn-undo" onclick="undo()" title="되돌리기" disabled>↩</button>
@@ -683,9 +683,14 @@ function progOffset(p){ return p.readmit==='가정형/재입원' ? 0 : 1; }
 function getEffectiveProgress(p) {
   if (p.progressNote === 'o') return 'o';
   if (p.progressNote === '-') return '-';
+  if (p.admDate) {
+    const due = new Date(p.admDate); due.setDate(due.getDate() + progOffset(p));
+    const now = new Date(); due.setHours(0,0,0,0); now.setHours(0,0,0,0);
+    return now >= due ? '-' : 'n';
+  }
   const days = calcDays(p);
   if (p.readmit === '가정형/재입원') return days >= 1 ? '-' : 'n';
-  return days > 3 ? '-' : 'n';
+  return days > 1 ? '-' : 'n';
 }
 function getProgressClass(p) {
   const prog = getEffectiveProgress(p);
