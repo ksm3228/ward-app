@@ -267,7 +267,7 @@
 <div id="appContent" style="display:none">
 <div class="app-bar">
   <div class="app-bar-inner">
-    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.30)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
+    <span class="app-title">🏥 병동 환자 관리 <span style="font-size:11px;font-weight:400;color:var(--text3)">(v16.31)</span><span class="sync-dot" id="syncDot" title="동기화 상태"></span></span>
     <div style="display:flex;align-items:center;gap:8px">
       <div class="history-btns">
         <button class="btn-history" id="btn-undo" onclick="undo()" title="되돌리기" disabled>↩</button>
@@ -292,8 +292,8 @@
 <div class="stats-row" id="statsRow" style="grid-template-columns:repeat(4,1fr)">
   <div class="stat-card" id="stat-card-total" style="background:var(--accent);border-color:var(--accent)"><div class="stat-num" style="color:#fff" id="stat-total">0</div><div class="stat-lbl" style="color:rgba(255,255,255,0.8)">총 재원환자</div></div>
   <div class="stat-card" id="stat-card-active"><div class="stat-num" style="color:#1a1a2e" id="stat-active">0</div><div class="stat-lbl">임종기록</div></div>
-  <div class="stat-card" id="stat-card-wait"><div class="stat-num" style="color:var(--danger)" id="stat-wait">0</div><div class="stat-lbl">돌봄·경과 미비</div></div>
-  <div class="stat-card" id="stat-card-pending"><div class="stat-num" style="color:#1d4ed8" id="stat-pending">0</div><div class="stat-lbl">향후 작성 대기</div></div>
+  <div class="stat-card" id="stat-card-wait" style="cursor:pointer" onclick="toggleStatFilter('wait')"><div class="stat-num" style="color:var(--danger)" id="stat-wait">0</div><div class="stat-lbl">돌봄·경과 미비</div></div>
+  <div class="stat-card" id="stat-card-pending" style="cursor:pointer" onclick="toggleStatFilter('pending')"><div class="stat-num" style="color:#1d4ed8" id="stat-pending">0</div><div class="stat-lbl">향후 작성 대기</div></div>
   <div class="stat-card" id="stat-card-discharge-lack" style="display:none"><div class="stat-num" style="color:var(--danger)" id="stat-discharge-lack">0</div><div class="stat-lbl">퇴원 미비</div></div>
   <div class="stat-card" id="stat-card-death-lack" style="display:none"><div class="stat-num" style="color:var(--danger)" id="stat-death-lack">0</div><div class="stat-lbl">임종 미비</div></div>
 </div>
@@ -1045,6 +1045,7 @@ window.deleteReferral = function(id) {
 };
 // ────────────────────────────────────────────────
 
+let statFilter = '';
 function render() {
   renderChkSummary();
   if (currentWard === '타과의뢰') { renderReferrals(); return; }
@@ -1066,6 +1067,12 @@ function render() {
     return now>=d;
   }).length : 0;
   const redTotal = careRed + progRed;
+  const isCareRed = p => currentWard==='85w' && (!p.careConsult||p.careConsult==='-') && p.readmit!=='가정형/재입원';
+  const isProgRed = p => { if(currentWard!=='85w'||getEffectiveProgress(p)==='o'||!p.admDate) return false; const d=new Date(p.admDate); d.setDate(d.getDate()+progOffset(p)); const now=new Date(); d.setHours(0,0,0,0); now.setHours(0,0,0,0); return now>=d; };
+  const statPred = statFilter==='wait' ? (p=>p.name&&p.type!=='대기'&&(isCareRed(p)||isProgRed(p))) : statFilter==='pending' ? (p=>p.name&&p.type!=='대기'&&getEffectiveProgress(p)==='n') : null;
+  const showList = (statPred && !isDischargeWard) ? list.filter(statPred) : list;
+  document.getElementById('stat-card-wait').style.outline = statFilter==='wait'?'2px solid var(--accent)':'';
+  document.getElementById('stat-card-pending').style.outline = statFilter==='pending'?'2px solid var(--accent)':'';
   const pendingBlue = admitted.filter(p => getEffectiveProgress(p) === 'n').length;
   const dischargeLack = admitted.filter(p => !p.discharge).length;
   const deathLack = admitted.filter(p => !p.deathNote).length;
@@ -1136,7 +1143,7 @@ function render() {
   const groupedRooms = new Set();
   const groupedHtml = roomGroups.map(group=>{
     const rooms = group.map(r=>r.replace('85',prefix));
-    const patients = rooms.map(room=>list.find(p=>p.room===room)).filter(Boolean);
+    const patients = rooms.map(room=>showList.find(p=>p.room===room)).filter(Boolean);
     patients.forEach(p=>groupedRooms.add(p.id));
     if (!patients.length) return '';
     return `<div class="room-wrap" style="border:1.5px solid var(--border2);border-radius:var(--radius-lg);margin-bottom:12px;overflow:hidden"><div class="room-band">${(+rooms[0].slice(2,4))}호실</div><div class="room-body">${patients.map(p=>{
@@ -1146,15 +1153,16 @@ function render() {
     }).join('')}</div></div>`;
   }).join('');
 
-  const ungrouped = list.filter(p=>!groupedRooms.has(p.id));
+  const ungrouped = showList.filter(p=>!groupedRooms.has(p.id));
   const ungroupedHtml = ungrouped.map(p=>{
     const isWaitP=!p.name||p.type==='대기'||p.type==='';
     const progRed=!isWaitP&&p.ward==='85w'&&getEffectiveProgress(p)!=='o'&&(()=>{if(!p.admDate)return false;const d=new Date(p.admDate);d.setDate(d.getDate()+progOffset(p));const now=new Date();d.setHours(0,0,0,0);now.setHours(0,0,0,0);return now>=d;})();
     return `<div class="room-wrap" style="border:1.5px solid ${progRed?'#dc2626':'var(--border2)'};border-radius:var(--radius-lg);margin-bottom:12px;overflow:hidden"><div class="room-band">${(+p.room.slice(2,4))}호실</div><div class="room-body">${renderCard(p)}</div></div>`;
   }).join('');
 
-  el.innerHTML=(groupedHtml+ungroupedHtml)||'<div class="empty-state"><div class="empty-icon">🛏️</div><div class="empty-text">등록된 환자가 없습니다</div></div>';
+  el.innerHTML=(groupedHtml+ungroupedHtml)||'<div class="empty-state"><div class="empty-icon">🛏️</div><div class="empty-text">'+(statPred?'해당하는 환자가 없습니다':'등록된 환자가 없습니다')+'</div></div>';
 }
+window.toggleStatFilter=function(k){ statFilter = statFilter===k ? '' : k; render(); };
 
 window.toggleCard = function(id) {
   const body=document.getElementById('body-'+id),chev=document.getElementById('chev-'+id);
@@ -1162,6 +1170,7 @@ window.toggleCard = function(id) {
 };
 window.selectWard = function(ward, btn) {
   currentWard = ward;
+  statFilter = '';
   dischargeOrder = null;
   editMode = false; selectedIds.clear(); updateTabEditUI();
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
